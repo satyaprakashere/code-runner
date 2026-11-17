@@ -5,11 +5,27 @@
 # Recursively discovers projects and cleans their build artifacts
 # ==============================================================================
 
-# Universal directories to prune during search (VCS internals)
+# Universal directories to prune during search (VCS internals, toolchain caches, foreign package trees)
 UNIVERSAL_PRUNE_DIRS=(
     ".git"
     ".hg"
     ".svn"
+    ".jj"
+    ".bzr"
+    ".cache"
+    ".cargo"
+    ".rustup"
+    ".idea"
+    ".vscode"
+    ".zed"
+    "bazel-*"
+    "node_modules"
+    "third_party"
+    "3rdparty"
+    "aports"
+    "buildtrees"
+    "installed"
+    "ports"
 )
 
 # Backwards compatibility: PRUNE_DIRS contains universal prune dirs by default
@@ -176,6 +192,7 @@ detect_project_types() {
     [ -f "$dir/ols.json" ] && types+=("Odin")
     [ -f "$dir/rekursion.conf" ] && types+=("Rekursion")
 
+    DETECTED_TYPES="${types[*]}"
     echo "${types[@]}"
 }
 
@@ -184,7 +201,7 @@ get_size_kb() {
     local target="$1"
     if [ -e "$target" ]; then
         local size
-        size=$(du -sk "$target" 2>/dev/null | awk '{print $1}')
+        read -r size _ < <(du -sk "$target" 2>/dev/null)
         echo "${size:-0}"
     else
         echo 0
@@ -224,13 +241,18 @@ clean_project_artifacts() {
                 # Remove binaries generated in project root if any
                 local module_name=""
                 if [ -f "$dir/go.mod" ]; then
-                    module_name=$(grep -E '^module\s+' "$dir/go.mod" | head -n 1 | awk '{print $2}')
-                    module_name=$(basename "$module_name")
+                    while IFS= read -r line; do
+                        if [[ "$line" =~ ^module[[:space:]]+([^[:space:]]+) ]]; then
+                            module_name="${BASH_REMATCH[1]}"
+                            module_name="${module_name##*/}"
+                            break
+                        fi
+                    done < "$dir/go.mod"
                 fi
                 if [ -n "$module_name" ] && [ -f "$dir/$module_name" ] && [ -x "$dir/$module_name" ]; then
                     artifacts_to_remove+=("$dir/$module_name")
                 fi
-                local dir_base="$(basename "$dir")"
+                local dir_base="${dir##*/}"
                 if [ -n "$dir_base" ] && [ -f "$dir/$dir_base" ] && [ -x "$dir/$dir_base" ]; then
                     artifacts_to_remove+=("$dir/$dir_base")
                 fi
@@ -374,17 +396,19 @@ clean_project_artifacts() {
         esac
     done
 
-    # Remove duplicates from artifacts list
+    # Remove duplicates from artifacts list (in-process)
     local -a unique_artifacts=()
-    if [ ${#artifacts_to_remove[@]} -gt 0 ]; then
-        while IFS= read -r item; do
-            [ -n "$item" ] && unique_artifacts+=("$item")
-        done < <(printf "%s\n" "${artifacts_to_remove[@]}" | sort -u)
-    fi
+    local -A seen_art=()
+    for item in "${artifacts_to_remove[@]}"; do
+        if [ -n "$item" ] && [ -z "${seen_art["$item"]:-}" ]; then
+            seen_art["$item"]=1
+            unique_artifacts+=("$item")
+        fi
+    done
 
     # Clean CodeRunner temporary wrapper and checksums if they exist
     local cr_tmp="${CR_TMPDIR:-/tmp}/CodeRunner"
-    local proj_basename="$(basename "$dir")"
+    local proj_basename="${dir##*/}"
     if [ -d "$cr_tmp" ]; then
         for cr_f in "$cr_tmp/${proj_basename}_Project"* "$cr_tmp/${proj_basename}_Project.sha256"*; do
             if [ -e "$cr_f" ]; then
@@ -400,7 +424,7 @@ clean_project_artifacts() {
             sz=$(get_size_kb "$artifact")
             dir_kb=$((dir_kb + sz))
             local rel_name="${artifact#$dir/}"
-            [ "$rel_name" = "$artifact" ] && rel_name="$(basename "$artifact")"
+            [ "$rel_name" = "$artifact" ] && rel_name="${artifact##*/}"
             [ -d "$artifact" ] && rel_name="$rel_name/"
             cleaned_names+=("$rel_name")
 
@@ -485,7 +509,9 @@ discover_projects() {
     candidate_project_types=()
 
     local -a queue=("$root_dir")
+    local -a depths=(0)
     local queue_idx=0
+    local max_depth=5
 
     # Ensure dotglob is set so hidden directories are found, nullglob so non-matches expand to nothing
     local old_dotglob old_nullglob
@@ -495,34 +521,40 @@ discover_projects() {
 
     while [ $queue_idx -lt ${#queue[@]} ]; do
         local curr="${queue[$queue_idx]}"
+        local curr_depth="${depths[$queue_idx]}"
         queue_idx=$((queue_idx + 1))
 
         # Check if curr directory itself is universally pruned (e.g. .git)
-        local curr_base
-        curr_base="$(basename "$curr")"
+        local curr_base="${curr##*/}"
         if [ "$curr" != "$root_dir" ] && is_pruned_dir "$curr_base" "${UNIVERSAL_PRUNE_DIRS[@]}" "${PRUNE_DIRS[@]}"; then
             continue
         fi
 
-        # Detect project types in current directory
-        local types
-        types=$(detect_project_types "$curr")
+        # Detect project types in current directory in-process (avoid subshell)
+        detect_project_types "$curr" >/dev/null
+        local types="$DETECTED_TYPES"
 
         local -a proj_prunes=()
         if [ -n "$types" ]; then
             candidate_project_dirs+=("$curr")
             candidate_project_types+=("$types")
-            # Get prune directories specific to this project
-            proj_prunes=($(get_project_prune_dirs $types))
+            # Get prune directories specific to this project, plus standard internal source trees
+            proj_prunes=($(get_project_prune_dirs $types) "src" "source" "sources" "test" "tests" "doc" "docs" "include")
         fi
+
+        # Skip descending deeper than max_depth
+        if [ "$curr_depth" -ge "$max_depth" ]; then
+            continue
+        fi
+
+        local next_depth=$((curr_depth + 1))
 
         # Iterate through immediate subdirectories of curr
         for child in "$curr"/*; do
             [ -d "$child" ] || continue
             [ -L "$child" ] && continue  # Do not follow symlinks into outer trees
 
-            local child_base
-            child_base="$(basename "$child")"
+            local child_base="${child##*/}"
 
             # Check universal VCS prune
             if is_pruned_dir "$child_base" "${UNIVERSAL_PRUNE_DIRS[@]}" "${PRUNE_DIRS[@]}"; then
@@ -535,6 +567,7 @@ discover_projects() {
             fi
 
             queue+=("$child")
+            depths+=("$next_depth")
         done
     done
 
@@ -664,6 +697,10 @@ run_cleaner() {
     local -a candidate_project_dirs=()
     local -a candidate_project_types=()
     discover_projects "$target_dir"
+
+    if [ "$quiet" = false ] && [ ${#candidate_project_dirs[@]} -gt 20 ]; then
+        echo "  Discovered ${#candidate_project_dirs[@]} project candidate(s). Checking for cleanable artifacts..."
+    fi
 
     local total_cleaned_projects=0
     local total_freed_kb=0
