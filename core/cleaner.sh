@@ -544,12 +544,43 @@ discover_projects() {
 }
 
 # Main cleaning driver
+clean_git_repos() {
+    local target_dir="$1"
+    local dry_run="$2"
+    local verbose="$3"
+
+    local gitclean_cmd=""
+    if [ -x "$SCRIPT_DIR/out/gitclean" ]; then
+        gitclean_cmd="$SCRIPT_DIR/out/gitclean"
+    elif [ -x "$SCRIPT_DIR/../out/gitclean" ]; then
+        gitclean_cmd="$SCRIPT_DIR/../out/gitclean"
+    elif command -v gitclean >/dev/null 2>&1; then
+        gitclean_cmd="$(command -v gitclean)"
+    elif command -v go >/dev/null 2>&1; then
+        (cd "$SCRIPT_DIR/.." && go build -o out/gitclean ./cmd/gitclean >/dev/null 2>&1)
+        [ -x "$SCRIPT_DIR/../out/gitclean" ] && gitclean_cmd="$SCRIPT_DIR/../out/gitclean"
+    fi
+
+    local flags=("-r")
+    [ "$dry_run" = true ] && flags+=("-n")
+    [ "$verbose" = true ] && flags+=("-v")
+
+    if [ -n "$gitclean_cmd" ]; then
+        "$gitclean_cmd" "${flags[@]}" "$target_dir"
+        return $?
+    else
+        echo "Error: gitclean binary or Go compiler not found to run git cleanup." >&2
+        return 1
+    fi
+}
+
 run_cleaner() {
     local target_dir="."
     local dry_run=false
     local verbose=false
     local quiet=false
     local run_tools=false
+    local clean_git=false
 
     # Parse arguments
     while [[ $# -gt 0 ]]; do
@@ -564,13 +595,19 @@ run_cleaner() {
                 echo "  -v, --verbose     Show detailed file and directory deletions"
                 echo "  -q, --quiet       Suppress non-essential output"
                 echo "  -t, --tools       Run native build tool clean commands (e.g. go clean, make clean)"
+                echo "  -g, --git         Clean git objects (keep only main/master at depth 1, prune unreachable objects)"
                 echo "  -h, --help        Show this help message"
                 echo ""
                 echo "Examples:"
                 echo "  cclean                   Clean projects in current directory and subdirectories"
                 echo "  cclean /path/to/code     Clean projects in /path/to/code"
                 echo "  cclean -n .              Dry run preview of what would be cleaned"
+                echo "  cclean --git .           Clean git objects to depth 1 for projects in current dir"
                 return 0
+                ;;
+            -g|--git)
+                clean_git=true
+                shift
                 ;;
             -n|--dry-run)
                 dry_run=true
@@ -608,6 +645,11 @@ run_cleaner() {
 
     # Convert to absolute path
     target_dir="$(cd "$target_dir" 2>/dev/null && pwd)"
+
+    if [ "$clean_git" = true ]; then
+        clean_git_repos "$target_dir" "$dry_run" "$verbose"
+        return $?
+    fi
 
     if [ "$quiet" = false ]; then
         if [ "$dry_run" = true ]; then

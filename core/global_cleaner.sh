@@ -769,6 +769,57 @@ clean_tier3() {
     TIER3_KB="$total_kb"
 }
 
+# Global git repository cleaner
+clean_global_git_repos() {
+    local home_dir="$1"
+    local dry_run="$2"
+    local verbose="$3"
+
+    local gitclean_cmd=""
+    if [ -x "$SCRIPT_DIR/out/gitclean" ]; then
+        gitclean_cmd="$SCRIPT_DIR/out/gitclean"
+    elif [ -x "$SCRIPT_DIR/../out/gitclean" ]; then
+        gitclean_cmd="$SCRIPT_DIR/../out/gitclean"
+    elif command -v gitclean >/dev/null 2>&1; then
+        gitclean_cmd="$(command -v gitclean)"
+    elif command -v go >/dev/null 2>&1; then
+        (cd "$SCRIPT_DIR/.." && go build -o out/gitclean ./cmd/gitclean >/dev/null 2>&1)
+        [ -x "$SCRIPT_DIR/../out/gitclean" ] && gitclean_cmd="$SCRIPT_DIR/../out/gitclean"
+    fi
+
+    if [ -z "$gitclean_cmd" ]; then
+        echo "Error: gitclean binary or Go compiler not found to run git cleanup." >&2
+        return 1
+    fi
+
+    local flags=("-r")
+    [ "$dry_run" = true ] && flags+=("-n")
+    [ "$verbose" = true ] && flags+=("-v")
+
+    local candidate_dirs=(
+        "$home_dir/Documents/projects"
+        "$home_dir/projects"
+        "$home_dir/github"
+        "$home_dir/code"
+        "$home_dir/src"
+        "$home_dir/Developer"
+    )
+
+    local searched=0
+    for d in "${candidate_dirs[@]}"; do
+        if [ -d "$d" ]; then
+            searched=$((searched + 1))
+            echo "Scanning $d for Git repositories..."
+            "$gitclean_cmd" "${flags[@]}" "$d"
+        fi
+    done
+
+    if [ $searched -eq 0 ]; then
+        echo "Scanning current directory for Git repositories..."
+        "$gitclean_cmd" "${flags[@]}" "."
+    fi
+}
+
 # Main driver for global cleaning
 run_global_cleaner() {
     local home_dir="$HOME"
@@ -777,6 +828,7 @@ run_global_cleaner() {
     local quiet=false
     local include_deps=false
     local include_all=false
+    local include_git=false
     local auto_yes=false
     local min_mb=1024
 
@@ -795,6 +847,7 @@ run_global_cleaner() {
                 echo "                       (Cargo registry/git caches, Maven repo, Hex, Bundle/Gem caches, etc.)"
                 echo "  --all                Also review Tier 3: Heavy toolchains, SDKs & models with interactive"
                 echo "                       1-by-1 confirmation and smart version pruning (Rust, Lean, Ollama, etc.)"
+                echo "  -g, --git            Clean git objects across projects (keep only main/master at depth 1)"
                 echo ""
                 echo "Options:"
                 echo "  -n, --dry-run        Show what would be deleted without actually deleting"
@@ -833,6 +886,10 @@ run_global_cleaner() {
                 ;;
             --deps|--packages)
                 include_deps=true
+                shift
+                ;;
+            -g|--git)
+                include_git=true
                 shift
                 ;;
             --all)
@@ -885,6 +942,15 @@ run_global_cleaner() {
         TIER3_KB=0
         clean_tier3 "$home_dir" "$dry_run" "$verbose" "$quiet" "$auto_yes" "$min_kb"
         grand_total_kb=$((grand_total_kb + TIER3_KB))
+    fi
+
+    # 4. Git cleanup: Included if -g or --git
+    if [ "$include_git" = true ]; then
+        echo ""
+        echo "======================================================================"
+        echo "🧹 Git Objects Cleanup across Projects (depth 1, main/master only)"
+        echo "======================================================================"
+        clean_global_git_repos "$home_dir" "$dry_run" "$verbose"
     fi
 
     if [ "$quiet" = false ]; then

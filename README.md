@@ -81,6 +81,9 @@ cclean
 # Clean a specific directory and all subdirectories
 cclean /path/to/projects
 
+# Clean Git objects to depth 1 (keeps only main/master branch, prunes historical objects)
+cclean --git /path/to/projects
+
 # Dry run to preview what would be cleaned without deleting
 cclean --dry-run /path/to/projects
 
@@ -106,6 +109,9 @@ gclean
 # Also clean package registries & downloaded dependencies (Tier 1 & 2: Cargo, Maven, Hex, Cabal, Pack, etc.)
 gclean --deps
 
+# Clean Git objects across projects to depth 1 (keeps only main/master)
+gclean --git
+
 # Review heavy toolchains and models (Tier 3: Rust, Lean, Cabal GHC stores, Ollama, Alire) with 1-by-1 confirmation
 gclean --all
 
@@ -116,6 +122,27 @@ gclean --min-size 0
 
 # Dry run preview of what would be cleaned without deleting
 gclean -n
+```
+
+### Clean Git Objects & Shallow History (`gitclean`)
+
+A dedicated Git history cleaner that optimizes repositories by truncating commit history to **depth 1** on the `main` or `master` branch and aggressively pruning unreachable objects, stale branches, stashes, and tags.
+
+```bash
+# Clean current repository (keeps main/master at depth 1)
+gitclean
+
+# Dry run preview of what would be cleaned
+gitclean -n
+
+# Recursively scan and clean all Git repositories under a directory
+gitclean -r /path/to/projects
+
+# Force cleanup even if working tree has uncommitted changes
+gitclean -f
+
+# Specify custom primary branch
+gitclean -b develop
 ```
 
 ## Go Implementation & Architecture
