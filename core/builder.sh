@@ -15,11 +15,11 @@ source "$SCRIPT_DIR/utils.sh"
 
 # Helper functions for each file type
 build_go() {
-    export GOEXPERIMENT=arenas
+    export GOEXPERIMENT=simd,arenas
     local project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "go.mod")
     if [ -n "$project_root" ]; then
         (cd "$project_root" && go build .) || return $?
-        create_project_wrapper "$project_root" "go run ."
+        create_project_wrapper "$project_root" "env GOEXPERIMENT=simd,arenas go run ."
     else
         go build -o "$CR_SUGGESTED_OUTPUT_FILE" "$CR_FILENAME" "$@" ${CR_DEBUGGING:+-gcflags "-N -l"}
     fi

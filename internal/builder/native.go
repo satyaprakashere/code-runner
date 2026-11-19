@@ -9,12 +9,12 @@ import (
 )
 
 func buildGo(cfg *config.Config, extraArgs []string) error {
-	env := []string{"GOEXPERIMENT=arenas"}
+	env := []string{"GOEXPERIMENT=simd,arenas"}
 	if cfg.ProjectRoot != "" {
 		if err := runCmdWithEnv(cfg.ProjectRoot, env, "go", "build", "."); err != nil {
 			return err
 		}
-		return CreateProjectWrapper(cfg.SuggestedOutputFile, cfg.ProjectRoot, "go run .")
+		return CreateProjectWrapper(cfg.SuggestedOutputFile, cfg.ProjectRoot, "env GOEXPERIMENT=simd,arenas go run .")
 	}
 
 	args := []string{"build", "-o", cfg.SuggestedOutputFile, cfg.Filename}
