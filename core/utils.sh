@@ -72,6 +72,7 @@ init_cr() {
         elif [ -f "$CR_FILENAME/mix.exs" ]; then LANGUAGE="ex"
         elif [ -f "$CR_FILENAME/pyproject.toml" ] || [ -f "$CR_FILENAME/requirements.txt" ]; then LANGUAGE="py"
         elif [ -f "$CR_FILENAME/Package.swift" ]; then LANGUAGE="swift"
+        elif [ -f "$CR_FILENAME/thor.conf" ]; then LANGUAGE="thor"
         elif [ -f "$CR_FILENAME/Makefile" ]; then LANGUAGE="odin" # Odin often uses Makefile
         elif [ -f "$CR_FILENAME/dune-project" ] || [ -f "$CR_FILENAME/dune" ]; then LANGUAGE="ocaml"
         elif [ -f "$CR_FILENAME/rekursion.conf" ]; then LANGUAGE="rek"
@@ -97,7 +98,10 @@ init_cr() {
             ocaml|ml|mli) project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "dune-project") || project_root="" ;;
             nim|nimble) project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "*.nimble") || project_root="" ;;
             erl|config) project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "rebar.config") || project_root="" ;;
-            rek|rekursion|thor|vsk|vasuki|pad|padini|loki|fri|frigga|qp|qpure|al|aloha|prakrit|prak|sa|awa|awadhi|rhtml|rcss|oden|conf)
+            thor)      project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "thor.conf Makefile ols.json") || project_root="" ;;
+            loki)      project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "rekursion.conf") || project_root="" ;;
+            vsk|vasuki|pad|padini) project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "rekursion.conf") || project_root="" ;;
+            rek|rekursion|qp|qpure|al|aloha|prakrit|prak|sa|awa|awadhi|rhtml|rcss|oden|conf)
                 project_root=$(find_project_root "$(dirname "$CR_FILENAME")" "rekursion.conf") || project_root="" ;;
             # ... add others if needed
         esac
@@ -115,7 +119,7 @@ init_cr() {
           "$base" == "pubspec.yaml" || "$base" == "Makefile" || "$base" == "CMakeLists.txt" || \
           "$base" == "deno.json" || "$base" == "deno.jsonc" || "$base" == "bunfig.toml" || \
           "$base" == "vite.config."* || "$base" == "next.config."* || \
-          "$base" == "rebar.config" || "$base" == "rekursion.conf" || \
+          "$base" == "thor.conf" || "$base" == "rebar.config" || "$base" == "rekursion.conf" || \
           "$base" == *.csproj || "$base" == *.sln || "$base" == *.nimble ]] || [[ -n "$project_root" ]]; then
 
         # Project-level build result

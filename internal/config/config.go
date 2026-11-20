@@ -94,6 +94,7 @@ func (c *Config) resolveLanguageAndRoot() {
 			{"pyproject.toml", "py"},
 			{"requirements.txt", "py"},
 			{"Package.swift", "swift"},
+			{"thor.conf", "thor"},
 			{"Makefile", "odin"},
 			{"dune-project", "ocaml"},
 			{"dune", "ocaml"},
@@ -137,6 +138,7 @@ func (c *Config) resolveLanguageAndRoot() {
 		"rebar.config":     "erl",
 		"dune-project":     "ocaml",
 		"dune":             "ocaml",
+		"thor.conf":        "thor",
 		"rekursion.conf":   "rek",
 		"Package.swift":    "swift",
 		"mix.exs":          "ex",
@@ -197,9 +199,13 @@ func (c *Config) resolveLanguageAndRoot() {
 		searchMarkers = []string{"gleam.toml"}
 	case "odin":
 		searchMarkers = []string{"Makefile", "ols.json"}
+	case "thor":
+		searchMarkers = []string{"thor.conf", "Makefile", "ols.json"}
 	case "hs", "lhs":
 		searchMarkers = []string{"stack.yaml", "cabal.project", "*.cabal"}
-	case "rek", "rekursion", "thor", "vsk", "vasuki", "pad", "padini", "loki", "fri", "frigga", "qp", "qpure", "al", "aloha", "prakrit", "prak", "sa", "awa", "awadhi", "rhtml", "rcss", "oden", "conf":
+	case "loki", "vsk", "vasuki", "pad", "padini":
+		searchMarkers = []string{"rekursion.conf"}
+	case "rek", "rekursion", "qp", "qpure", "al", "aloha", "prakrit", "prak", "sa", "awa", "awadhi", "rhtml", "rcss", "oden", "conf":
 		searchMarkers = []string{"rekursion.conf"}
 	}
 

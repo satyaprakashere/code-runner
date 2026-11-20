@@ -60,14 +60,11 @@ func findRekursionBinary() (string, error) {
 var rekursionDialectExts = map[string]bool{
 	".rek":       true,
 	".rekursion": true,
-	".thor":      true,
 	".vsk":       true,
 	".vasuki":    true,
 	".pad":       true,
 	".padini":    true,
 	".loki":      true,
-	".fri":       true,
-	".frigga":    true,
 	".qp":        true,
 	".qpure":     true,
 	".al":        true,
@@ -80,6 +77,149 @@ var rekursionDialectExts = map[string]bool{
 	".rhtml":     true,
 	".rcss":      true,
 	".oden":      true,
+}
+
+func buildLoki(cfg *config.Config, extraArgs []string) error {
+	lokiBin := ""
+	usr, err := user.Current()
+	if err == nil {
+		homeLoki := filepath.Join(usr.HomeDir, ".local", "bin", "loki")
+		if fi, err := os.Stat(homeLoki); err == nil && fi.Mode()&0111 != 0 {
+			lokiBin = homeLoki
+		}
+	}
+	if lokiBin == "" && commandExists("loki") {
+		lokiBin = "loki"
+	}
+
+	var rekBin string
+	if lokiBin == "" {
+		rekBin, err = findRekursionBinary()
+		if err != nil {
+			return err
+		}
+	}
+
+	root := cfg.ProjectRoot
+	workingDir := root
+	if workingDir == "" {
+		workingDir = filepath.Dir(cfg.Filename)
+	}
+
+	// Check if WASM compilation requested
+	isWasm := false
+	for _, arg := range extraArgs {
+		if arg == "-target:wasm" || arg == "--target=wasm" || arg == "--wasm" ||
+			arg == "--aot" || arg == "-aot" {
+			isWasm = true
+			break
+		}
+	}
+
+	if isWasm {
+		if rekBin == "" {
+			rekBin, err = findRekursionBinary()
+			if err != nil {
+				return err
+			}
+		}
+		wasmOut := cfg.SuggestedOutputFile + ".wasm"
+		cmdArgs := append([]string{"build", cfg.Filename, "-target:wasm", "-out:" + wasmOut}, extraArgs...)
+		if err := runCmd("", rekBin, cmdArgs...); err != nil {
+			return err
+		}
+		if commandExists("wasm3") {
+			return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("wasm3 %q", wasmOut))
+		}
+		return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("%s wasm run %q", rekBin, cfg.Filename))
+	}
+
+	relFile := filepath.Base(cfg.Filename)
+	if root != "" {
+		if r, err := filepath.Rel(root, cfg.Filename); err == nil {
+			relFile = r
+		}
+	}
+
+	if lokiBin != "" {
+		return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("%s %q", lokiBin, relFile))
+	}
+	return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("%s %q", rekBin, relFile))
+}
+
+func buildVasuki(cfg *config.Config, extraArgs []string) error {
+	vskBin := ""
+	usr, err := user.Current()
+	if err == nil {
+		for _, name := range []string{"vasuki", "vsk"} {
+			p := filepath.Join(usr.HomeDir, ".local", "bin", name)
+			if fi, err := os.Stat(p); err == nil && fi.Mode()&0111 != 0 {
+				vskBin = p
+				break
+			}
+		}
+	}
+	if vskBin == "" {
+		if commandExists("vasuki") {
+			vskBin = "vasuki"
+		} else if commandExists("vsk") {
+			vskBin = "vsk"
+		}
+	}
+
+	var rekBin string
+	if vskBin == "" {
+		rekBin, err = findRekursionBinary()
+		if err != nil {
+			return err
+		}
+	}
+
+	root := cfg.ProjectRoot
+	workingDir := root
+	if workingDir == "" {
+		workingDir = filepath.Dir(cfg.Filename)
+	}
+
+	// Check if WASM compilation requested
+	isWasm := false
+	for _, arg := range extraArgs {
+		if arg == "-target:wasm" || arg == "--target=wasm" || arg == "--wasm" ||
+			arg == "--aot" || arg == "-aot" {
+			isWasm = true
+			break
+		}
+	}
+
+	if isWasm {
+		if rekBin == "" {
+			rekBin, err = findRekursionBinary()
+			if err != nil {
+				return err
+			}
+		}
+		wasmOut := cfg.SuggestedOutputFile + ".wasm"
+		cmdArgs := append([]string{"build", cfg.Filename, "-target:wasm", "-out:" + wasmOut}, extraArgs...)
+		if err := runCmd("", rekBin, cmdArgs...); err != nil {
+			return err
+		}
+		if commandExists("wasm3") {
+			return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("wasm3 %q", wasmOut))
+		}
+		return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("%s wasm run %q", rekBin, cfg.Filename))
+	}
+
+	relFile := filepath.Base(cfg.Filename)
+	if root != "" {
+		if r, err := filepath.Rel(root, cfg.Filename); err == nil {
+			relFile = r
+		}
+	}
+
+	if vskBin != "" {
+		return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("%s %q", vskBin, relFile))
+	}
+	return CreateProjectWrapper(cfg.SuggestedOutputFile, workingDir, fmt.Sprintf("%s %q", rekBin, relFile))
 }
 
 func buildRekursion(cfg *config.Config, extraArgs []string) error {
@@ -98,7 +238,7 @@ func buildRekursion(cfg *config.Config, extraArgs []string) error {
 	if cfg.IsDir || baseName == "rekursion.conf" {
 		entryCandidates := []string{
 			"main.rek", "app.rek", "main.loki", "index.rhtml", "App.rhtml",
-			"main.thor", "main.vsk", "main.pad", "core.rek",
+			"main.vsk", "main.pad", "core.rek",
 		}
 		var entryFile string
 		for _, candidate := range entryCandidates {

@@ -42,6 +42,34 @@ build_odin() {
     fi
 }
 
+build_thor() {
+    local thor_bin=""
+    if [ -n "$THOR_BIN" ] && [ -x "$THOR_BIN" ]; then
+        thor_bin="$THOR_BIN"
+    elif command -v thor >/dev/null 2>&1; then
+        thor_bin="$(command -v thor)"
+    elif [ -x "$HOME/.local/bin/thor" ]; then
+        thor_bin="$HOME/.local/bin/thor"
+    else
+        echo "Error: 'thor' binary not found at ~/.local/bin/thor or in PATH." >&2
+        return 1
+    fi
+
+    local root="${project_root:-$(find_project_root "$(dirname "$CR_FILENAME")" "Makefile ols.json thor.conf")}"
+    if [ -n "$root" ]; then
+        if [ -f "$root/Makefile" ]; then
+            (cd "$root" && make) || return $?
+            create_project_wrapper "$root" "make run"
+        else
+            "$thor_bin" build "$root" -out="$CR_SUGGESTED_OUTPUT_FILE" -show-timings "$@" || return $?
+            create_project_wrapper "$root" "$thor_bin run ."
+        fi
+    else
+        "$thor_bin" build "$CR_FILENAME" -file "${@:1}" -out="$CR_SUGGESTED_OUTPUT_FILE" ${CR_DEBUGGING:+-debug} || return $?
+        touch "$CR_SUGGESTED_OUTPUT_FILE"
+    fi
+}
+
 build_rust() {
     local root="${project_root:-$(find_project_root "$(dirname "$CR_FILENAME")" "Cargo.toml")}"
     if [ -n "$root" ]; then
@@ -661,22 +689,132 @@ build_clojure() {
     fi
 }
 
-build_rekursion() {
-    local rek_bin=""
+get_rekursion_binary() {
     if [ -n "$REKURSION_BIN" ] && [ -x "$REKURSION_BIN" ]; then
-        rek_bin="$REKURSION_BIN"
+        echo "$REKURSION_BIN"
     elif command -v rekursion >/dev/null 2>&1; then
-        rek_bin="$(command -v rekursion)"
+        command -v rekursion
     elif command -v rekur >/dev/null 2>&1; then
-        rek_bin="$(command -v rekur)"
+        command -v rekur
     elif [ -x "$HOME/.local/bin/rekursion" ]; then
-        rek_bin="$HOME/.local/bin/rekursion"
+        echo "$HOME/.local/bin/rekursion"
     elif [ -x "/usr/local/bin/rekursion" ]; then
-        rek_bin="/usr/local/bin/rekursion"
+        echo "/usr/local/bin/rekursion"
     else
         echo "Error: 'rekursion' binary not found in PATH, ~/.local/bin, or /usr/local/bin." >&2
         return 1
     fi
+}
+
+build_loki() {
+    local loki_bin=""
+    if command -v loki >/dev/null 2>&1; then
+        loki_bin="$(command -v loki)"
+    elif [ -x "$HOME/.local/bin/loki" ]; then
+        loki_bin="$HOME/.local/bin/loki"
+    fi
+
+    local rek_bin=""
+    if [ -z "$loki_bin" ]; then
+        rek_bin=$(get_rekursion_binary) || return $?
+    fi
+
+    local root="${project_root:-$(find_project_root "$(dirname "$CR_FILENAME")" "rekursion.conf")}"
+    local working_dir="${root:-$(dirname "$CR_FILENAME")}"
+
+    # Check if AOT/WASM compilation is requested via flags
+    local is_wasm=false
+    for arg in "$@"; do
+        if [[ "$arg" == "-target:wasm" || "$arg" == "--target=wasm" || "$arg" == "--wasm" || "$arg" == "--aot" || "$arg" == "-aot" ]]; then
+            is_wasm=true
+            break
+        fi
+    done
+
+    if [ "$is_wasm" = true ]; then
+        [ -z "$rek_bin" ] && rek_bin=$(get_rekursion_binary) || return $?
+        local wasm_out="${CR_SUGGESTED_OUTPUT_FILE}.wasm"
+        "$rek_bin" build "$CR_FILENAME" -target:wasm -out:"$wasm_out" "$@" || return $?
+        if command -v wasm3 >/dev/null 2>&1; then
+            create_project_wrapper "$working_dir" "wasm3 \"$wasm_out\""
+        else
+            create_project_wrapper "$working_dir" "$rek_bin wasm run \"$CR_FILENAME\""
+        fi
+        return 0
+    fi
+
+    local rel_file
+    if [ -n "$root" ]; then
+        rel_file="${CR_FILENAME#$root/}"
+    else
+        rel_file="$(basename "$CR_FILENAME")"
+    fi
+
+    if [ -n "$loki_bin" ]; then
+        create_project_wrapper "$working_dir" "$loki_bin \"$rel_file\""
+    else
+        create_project_wrapper "$working_dir" "$rek_bin \"$rel_file\""
+    fi
+}
+
+build_vasuki() {
+    local vsk_bin=""
+    if command -v vasuki >/dev/null 2>&1; then
+        vsk_bin="$(command -v vasuki)"
+    elif command -v vsk >/dev/null 2>&1; then
+        vsk_bin="$(command -v vsk)"
+    elif [ -x "$HOME/.local/bin/vasuki" ]; then
+        vsk_bin="$HOME/.local/bin/vasuki"
+    elif [ -x "$HOME/.local/bin/vsk" ]; then
+        vsk_bin="$HOME/.local/bin/vsk"
+    fi
+
+    local rek_bin=""
+    if [ -z "$vsk_bin" ]; then
+        rek_bin=$(get_rekursion_binary) || return $?
+    fi
+
+    local root="${project_root:-$(find_project_root "$(dirname "$CR_FILENAME")" "rekursion.conf")}"
+    local working_dir="${root:-$(dirname "$CR_FILENAME")}"
+
+    # Check if AOT/WASM compilation is requested via flags
+    local is_wasm=false
+    for arg in "$@"; do
+        if [[ "$arg" == "-target:wasm" || "$arg" == "--target=wasm" || "$arg" == "--wasm" || "$arg" == "--aot" || "$arg" == "-aot" ]]; then
+            is_wasm=true
+            break
+        fi
+    done
+
+    if [ "$is_wasm" = true ]; then
+        [ -z "$rek_bin" ] && rek_bin=$(get_rekursion_binary) || return $?
+        local wasm_out="${CR_SUGGESTED_OUTPUT_FILE}.wasm"
+        "$rek_bin" build "$CR_FILENAME" -target:wasm -out:"$wasm_out" "$@" || return $?
+        if command -v wasm3 >/dev/null 2>&1; then
+            create_project_wrapper "$working_dir" "wasm3 \"$wasm_out\""
+        else
+            create_project_wrapper "$working_dir" "$rek_bin wasm run \"$CR_FILENAME\""
+        fi
+        return 0
+    fi
+
+    local rel_file
+    if [ -n "$root" ]; then
+        rel_file="${CR_FILENAME#$root/}"
+    else
+        rel_file="$(basename "$CR_FILENAME")"
+    fi
+
+    if [ -n "$vsk_bin" ]; then
+        create_project_wrapper "$working_dir" "$vsk_bin \"$rel_file\""
+    else
+        create_project_wrapper "$working_dir" "$rek_bin \"$rel_file\""
+    fi
+}
+
+build_rekursion() {
+    local rek_bin
+    rek_bin=$(get_rekursion_binary) || return $?
 
     local root="${project_root:-$(find_project_root "$(dirname "$CR_FILENAME")" "rekursion.conf")}"
     local working_dir="${root:-$(dirname "$CR_FILENAME")}"
@@ -684,7 +822,7 @@ build_rekursion() {
     # Handle directory build or direct rekursion.conf target
     if [ "$CR_IS_DIR" = true ] || [ "$(basename "$CR_FILENAME")" = "rekursion.conf" ]; then
         local entry_file=""
-        for candidate in main.rek app.rek main.loki index.rhtml App.rhtml main.thor main.vsk main.pad core.rek; do
+        for candidate in main.rek app.rek main.loki index.rhtml App.rhtml main.vsk main.pad core.rek; do
             if [ -f "$working_dir/$candidate" ]; then
                 entry_file="$candidate"
                 break
@@ -695,10 +833,9 @@ build_rekursion() {
             # Scan top 2 levels for matching Rekursion family files
             entry_file=$(find "$working_dir" -maxdepth 2 -type f \( \
                 -name "*.rek" -o -name "*.rekursion" -o \
-                -name "*.thor" -o -name "*.vsk" -o -name "*.vasuki" -o \
+                -name "*.vsk" -o -name "*.vasuki" -o \
                 -name "*.pad" -o -name "*.padini" -o -name "*.loki" -o \
-                -name "*.fri" -o -name "*.frigga" -o -name "*.qp" -o \
-                -name "*.qpure" -o -name "*.al" -o -name "*.aloha" -o \
+                -name "*.qp" -o -name "*.qpure" -o -name "*.al" -o -name "*.aloha" -o \
                 -name "*.prakrit" -o -name "*.prak" -o -name "*.sa" -o \
                 -name "*.awa" -o -name "*.awadhi" -o -name "*.rhtml" -o \
                 -name "*.rcss" -o -name "*.oden" \) 2>/dev/null | head -n 1)
@@ -719,7 +856,7 @@ build_rekursion() {
     # Check if AOT/WASM compilation is requested via flags
     local is_wasm=false
     for arg in "$@"; do
-        if [[ "$arg" == "-target:wasm" || "$arg" == "--target=wasm" || "$arg" == "--wasm" || "$arg" == "-target=wasm" || "$arg" == "--aot" || "$arg" == "-aot" ]]; then
+        if [[ "$arg" == "-target:wasm" || "$arg" == "--target=wasm" || "$arg" == "--wasm" || "$arg" == "--aot" || "$arg" == "-aot" ]]; then
             is_wasm=true
             break
         fi
@@ -776,8 +913,11 @@ build_command() {
             ex)     build_elixir "$@" ;;
             swift)  build_swift "$@" ;;
             odin)   build_odin "$@" ;;
+            thor)   build_thor "$@" ;;
             ocaml)  build_ocaml "$@" ;;
-            rek|rekursion|thor|vsk|vasuki|pad|padini|loki|fri|frigga|qp|qpure|al|aloha|prakrit|prak|sa|awa|awadhi|rhtml|rcss|oden) build_rekursion "$@" ;;
+            loki)   build_loki "$@" ;;
+            vsk|vasuki|pad|padini) build_vasuki "$@" ;;
+            rek|rekursion|qp|qpure|al|aloha|prakrit|prak|sa|awa|awadhi|rhtml|rcss|oden) build_rekursion "$@" ;;
             *)      echo "No project build command defined for directory: $CR_FILENAME"; exit 1 ;;
         esac
         return
@@ -786,6 +926,7 @@ build_command() {
     case "$CR_FILENAME" in
         *.go)    build_go "$@" ;;
         *.odin)  build_odin "$@" ;;
+        *.thor)  build_thor "$@" ;;
         *.rs)    build_rust "$@" ;;
         *.cpp)   build_cpp "$@" ;;
         *.c)     build_c "$@" ;;
@@ -814,7 +955,9 @@ build_command() {
         *.r|*.R) build_r "$@" ;;
         *.pl) build_perl "$@" ;;
         *.tex) build_latex "$@" ;;
-        *.rek|*.rekursion|*.thor|*.vsk|*.vasuki|*.pad|*.padini|*.loki|*.fri|*.frigga|*.qp|*.qpure|*.al|*.aloha|*.prakrit|*.prak|*.sa|*.awa|*.awadhi|*.rhtml|*.rcss|*.oden|rekursion.conf|*/rekursion.conf) build_rekursion "$@" ;;
+        *.loki) build_loki "$@" ;;
+        *.vsk|*.vasuki|*.pad|*.padini) build_vasuki "$@" ;;
+        *.rek|*.rekursion|*.qp|*.qpure|*.al|*.aloha|*.prakrit|*.prak|*.sa|*.awa|*.awadhi|*.rhtml|*.rcss|*.oden|rekursion.conf|*/rekursion.conf) build_rekursion "$@" ;;
         *.nim|*.nimble|*/\*.nimble) build_nim "$@" ;;
         Makefile|*/Makefile) build_make "$@" ;;
         CMakeLists.txt|*/CMakeLists.txt) build_cmake "$@" ;;

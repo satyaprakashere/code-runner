@@ -246,12 +246,73 @@ teardown() {
     [[ "$output" == *"Mock rekursion"* ]]
 }
 
+@test "builder.sh: builds Thor single file with thor" {
+    project_dir="$FIXTURES_DIR/single-thor"
+    mkdir -p "$project_dir"
+    test_file="$project_dir/hello.thor"
+    touch "$test_file"
+
+    export CR_FILENAME="$test_file"
+    export CR_TMPDIR="$TEST_TEMP_DIR"
+
+    mock_command "thor" '
+for arg in "$@"; do
+    if [[ "$arg" == -out=* ]]; then
+        out_file="${arg#-out=}"
+        mkdir -p "$(dirname "$out_file")"
+        touch "$out_file"
+    fi
+done
+'
+
+    run bash "$GENERAL_CR_BUILD_SH"
+    [ "$status" -eq 0 ]
+    last_line=$(echo "$output" | tail -n 1)
+    [ "$last_line" == "$TEST_TEMP_DIR/CodeRunner/hello_thor" ]
+    [ -f "$last_line" ]
+}
+
+@test "builder.sh: builds Thor project with thor.conf" {
+    project=$(create_project "my-thor-app" "thor.conf" "main.thor")
+    export CR_FILENAME="$project/main.thor"
+    export CR_TMPDIR="$TEST_TEMP_DIR"
+
+    mock_command "thor" '
+for arg in "$@"; do
+    if [[ "$arg" == -out=* ]]; then
+        out_file="${arg#-out=}"
+        mkdir -p "$(dirname "$out_file")"
+        touch "$out_file"
+    fi
+done
+'
+
+    run bash "$GENERAL_CR_BUILD_SH"
+    [ "$status" -eq 0 ]
+    last_line=$(echo "$output" | tail -n 1)
+    [ "$last_line" == "$TEST_TEMP_DIR/CodeRunner/my-thor-app_Project" ]
+    [ -x "$last_line" ]
+}
+
+@test "builder.sh: frigga is unmapped for now" {
+    project_dir="$FIXTURES_DIR/frigga-test"
+    mkdir -p "$project_dir"
+    test_file="$project_dir/hello.fri"
+    touch "$test_file"
+
+    export CR_FILENAME="$test_file"
+    export CR_TMPDIR="$TEST_TEMP_DIR"
+
+    run bash "$GENERAL_CR_BUILD_SH"
+    [ "$status" -ne 0 ]
+}
+
 @test "builder.sh: builds Rekursion polyglot dialects" {
     project_dir="$FIXTURES_DIR/rek-dialects"
     mkdir -p "$project_dir"
     mock_command "rekursion" "echo 'Mock rekursion dialect'"
 
-    for ext in thor loki vsk pad fri qp al prakrit awa rhtml oden; do
+    for ext in loki vsk pad qp al prakrit awa rhtml oden; do
         test_file="$project_dir/test.$ext"
         touch "$test_file"
         export CR_FILENAME="$test_file"

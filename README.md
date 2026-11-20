@@ -13,17 +13,18 @@ A powerful, universal CLI wrapper script that automatically detects your project
   - Clojure, Elixir, Gleam, Haskell
   - Swift, Dart, Mojo
   - Erlang
+  - Thor:
+    - High-performance systems dialect (`.thor` / `thor.conf`) built using the `thor` binary at `~/.local/bin/thor` (an Odin language modification)
   - Rekursion Language Family:
     - Core Rekursion (`.rek`, `.rekursion`)
-    - Thor (`.thor` - Odin/Go-inspired high-performance systems dialect)
     - Vasuki / Padini (`.vsk`, `.vasuki`, `.pad`, `.padini` - Dependent types, HoTT, proofs & contracts)
     - Loki (`.loki` - Elm TEA reactive web frontend & general scripting)
-    - Frigga (`.fri`, `.frigga` - Ruby-inspired dialect)
     - QPure (`.qp`, `.qpure` - Quantum pure dialect with linear types & no-cloning verification)
     - Aloha (`.al`, `.aloha` - Aloha dialect)
     - Prakrit & Awadhi (`.prakrit`, `.prak`, `.sa`, `.awa`, `.awadhi` - Indic & poetic dialects)
     - RHTML & RCSS (`.rhtml`, `.rcss` - Server/browser reactive component templates & styles)
     - Oden (`.oden` - Capability-secure sovereign userland dialect)
+    - *(Note: Frigga is currently excluded from active build and run scripts)*
     - Supports `rekursion.conf` projects, single-file scripts, and WebAssembly compilation (`-target:wasm` / `--wasm`)
   - Shell scripts (bash, zsh, fish)
 - **Automatic Project Detection**: Automatically scans for project markers (like `go.mod`, `Cargo.toml`, `package.json`, `pom.xml`, `Makefile`, `rekursion.conf`) and builds/runs the entire project if applicable.

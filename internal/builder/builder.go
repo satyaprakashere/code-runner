@@ -64,9 +64,15 @@ func buildDirectory(cfg *config.Config, extraArgs []string) error {
 		return buildSwift(cfg, extraArgs)
 	case "odin":
 		return buildOdin(cfg, extraArgs)
+	case "thor":
+		return buildThor(cfg, extraArgs)
 	case "ocaml":
 		return buildOCaml(cfg, extraArgs)
-	case "rek", "thor", "vsk", "vasuki", "pad", "padini", "loki", "fri", "frigga", "qp", "qpure", "al", "aloha", "prakrit", "prak", "sa", "awa", "awadhi", "rhtml", "rcss", "oden":
+	case "loki":
+		return buildLoki(cfg, extraArgs)
+	case "vsk", "vasuki", "pad", "padini":
+		return buildVasuki(cfg, extraArgs)
+	case "rek", "rekursion", "qp", "qpure", "al", "aloha", "prakrit", "prak", "sa", "awa", "awadhi", "rhtml", "rcss", "oden":
 		return buildRekursion(cfg, extraArgs)
 	default:
 		return fmt.Errorf("no project build command defined for directory: %s", cfg.Filename)
@@ -82,6 +88,8 @@ func buildFile(cfg *config.Config, extraArgs []string) error {
 		return buildGo(cfg, extraArgs)
 	case ext == ".odin":
 		return buildOdin(cfg, extraArgs)
+	case ext == ".thor":
+		return buildThor(cfg, extraArgs)
 	case ext == ".rs":
 		return buildRust(cfg, extraArgs)
 	case ext == ".cpp" || ext == ".cc" || ext == ".cxx":
@@ -144,7 +152,11 @@ func buildFile(cfg *config.Config, extraArgs []string) error {
 		return buildPerl(cfg, extraArgs)
 	case ext == ".tex":
 		return buildLaTeX(cfg, extraArgs)
-	case rekursionDialectExts[ext] || base == "rekursion.conf":
+	case ext == ".loki":
+		return buildLoki(cfg, extraArgs)
+	case ext == ".vsk" || ext == ".vasuki" || ext == ".pad" || ext == ".padini":
+		return buildVasuki(cfg, extraArgs)
+	case ext == ".rek" || ext == ".rekursion" || rekursionDialectExts[ext] || base == "rekursion.conf":
 		return buildRekursion(cfg, extraArgs)
 	case ext == ".nim" || strings.HasSuffix(base, ".nimble"):
 		return buildNim(cfg, extraArgs)

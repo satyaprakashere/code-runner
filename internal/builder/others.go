@@ -3,6 +3,7 @@ package builder
 import (
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -40,7 +41,68 @@ func buildOdin(cfg *config.Config, extraArgs []string) error {
 	if err := runCmd("", "odin", args...); err != nil {
 		return err
 	}
-	_ = os.WriteFile(cfg.SuggestedOutputFile, []byte{}, 0755)
+	if _, err := os.Stat(cfg.SuggestedOutputFile); os.IsNotExist(err) {
+		_ = os.WriteFile(cfg.SuggestedOutputFile, []byte{}, 0755)
+	}
+	return nil
+}
+
+func findThorBinary() (string, error) {
+	usr, err := user.Current()
+	if err == nil {
+		homeThor := filepath.Join(usr.HomeDir, ".local", "bin", "thor")
+		if fi, err := os.Stat(homeThor); err == nil && fi.Mode()&0111 != 0 {
+			return homeThor, nil
+		}
+	}
+
+	if commandExists("thor") {
+		return "thor", nil
+	}
+
+	return "", fmt.Errorf("'thor' binary not found at ~/.local/bin/thor or in PATH")
+}
+
+func buildThor(cfg *config.Config, extraArgs []string) error {
+	thorBin, err := findThorBinary()
+	if err != nil {
+		return err
+	}
+
+	root := cfg.ProjectRoot
+	if root == "" {
+		if r, ok := detect.FindProjectRoot(filepath.Dir(cfg.Filename), "Makefile", "ols.json", "thor.conf"); ok {
+			root = r
+		}
+	}
+
+	if root != "" {
+		if _, err := os.Stat(filepath.Join(root, "Makefile")); err == nil {
+			if err := runCmd(root, "make"); err != nil {
+				return err
+			}
+			return CreateProjectWrapper(cfg.SuggestedOutputFile, root, "make run")
+		}
+		args := []string{"build", root, "-out=" + cfg.SuggestedOutputFile, "-show-timings"}
+		args = append(args, extraArgs...)
+		if err := runCmd("", thorBin, args...); err != nil {
+			return err
+		}
+		return CreateProjectWrapper(cfg.SuggestedOutputFile, root, thorBin+" run .")
+	}
+
+	args := []string{"build", cfg.Filename, "-file"}
+	args = append(args, extraArgs...)
+	if os.Getenv("CR_DEBUGGING") != "" {
+		args = append(args, "-debug")
+	}
+	args = append(args, "-out="+cfg.SuggestedOutputFile)
+	if err := runCmd("", thorBin, args...); err != nil {
+		return err
+	}
+	if _, err := os.Stat(cfg.SuggestedOutputFile); os.IsNotExist(err) {
+		_ = os.WriteFile(cfg.SuggestedOutputFile, []byte{}, 0755)
+	}
 	return nil
 }
 
